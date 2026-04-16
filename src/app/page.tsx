@@ -25,9 +25,16 @@ export default async function Home({
   } else {
     source = 'nostr'
     const events = await nostrService.getDemoEvents()
+    const uniquePubkeys = Array.from(new Set(events.map((e) => e.pubkey)))
+    const profiles = await nostrService.getProfiles(uniquePubkeys)
+
     demos = events.map((e) => {
       const videoUrl = nostrService.extractVideoUrl(e)
       const imageUrl = nostrService.extractImage(e)
+      const profile = profiles.get(e.pubkey)
+      const allowlistEntry = ALLOWED_PARTICIPANTS.find(
+        (p) => p.pubkey === e.pubkey,
+      )
       let noteId = e.id
       try {
         noteId = nip19.noteEncode(e.id)
@@ -37,8 +44,12 @@ export default async function Home({
       return {
         id: e.id,
         pubkey: e.pubkey,
-        authorName: `${e.pubkey.slice(0, 8)}…${e.pubkey.slice(-4)}`,
-        authorAvatar: undefined,
+        authorName:
+          profile?.displayName ||
+          profile?.name ||
+          allowlistEntry?.displayName ||
+          `${e.pubkey.slice(0, 8)}…${e.pubkey.slice(-4)}`,
+        authorAvatar: profile?.picture || profile?.image,
         title: nostrService.extractTitle(e),
         description: e.content,
         mediaUrl: videoUrl || imageUrl,

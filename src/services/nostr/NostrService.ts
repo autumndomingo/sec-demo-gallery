@@ -10,6 +10,17 @@ import type {
 import { ALL_HASHTAGS } from '@/config/hashtags'
 import { ALLOWED_PUBKEYS } from '@/config/allowlist'
 
+export interface NostrProfile {
+  name?: string
+  displayName?: string
+  about?: string
+  picture?: string
+  image?: string
+  banner?: string
+  nip05?: string
+  lud16?: string
+}
+
 class InMemoryCacheAdapter implements NDKCacheAdapter {
   locking = false
   ready = true
@@ -117,6 +128,34 @@ export class NostrService {
   extractVideoUrl(event: NDKEvent): string | undefined {
     const m = event.content.match(/(https?:\/\/[^\s]+\.(?:mp4|webm|mov))/i)
     return m?.[0]
+  }
+
+  async getProfiles(pubkeys: string[]): Promise<Map<string, NostrProfile>> {
+    await this.initialize()
+    const results = new Map<string, NostrProfile>()
+    if (!this.ndk || pubkeys.length === 0) return results
+
+    await Promise.all(
+      pubkeys.map(async (pubkey) => {
+        try {
+          const user = this.ndk!.getUser({ pubkey })
+          const profile = await user.fetchProfile()
+          if (profile) {
+            results.set(pubkey, profile as NostrProfile)
+          }
+        } catch (err) {
+          console.error(
+            `[NostrService] Profile fetch failed for ${pubkey.slice(0, 8)}…:`,
+            err,
+          )
+        }
+      }),
+    )
+
+    console.log(
+      `[NostrService] Fetched ${results.size}/${pubkeys.length} profiles`,
+    )
+    return results
   }
 
   async getDemoEvents(
