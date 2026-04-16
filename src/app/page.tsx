@@ -1,65 +1,125 @@
-import Image from "next/image";
+import { nip19 } from 'nostr-tools'
+import { DemoCard } from '@/components/DemoCard'
+import { FAKE_DEMOS } from '@/lib/fakeData'
+import { ALL_HASHTAGS, STATIC_HASHTAGS } from '@/config/hashtags'
+import { ALLOWED_PARTICIPANTS } from '@/config/allowlist'
+import { nostrService } from '@/services/nostr/NostrService'
+import type { Demo } from '@/types'
 
-export default function Home() {
+type SearchParams = Promise<{ fake?: string }>
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: SearchParams
+}) {
+  const { fake } = await searchParams
+  const useFake = fake === '1'
+
+  let demos: Demo[]
+  let source: 'fake' | 'nostr'
+
+  if (useFake) {
+    source = 'fake'
+    demos = FAKE_DEMOS
+  } else {
+    source = 'nostr'
+    const events = await nostrService.getDemoEvents()
+    demos = events.map((e) => {
+      const videoUrl = nostrService.extractVideoUrl(e)
+      const imageUrl = nostrService.extractImage(e)
+      let noteId = e.id
+      try {
+        noteId = nip19.noteEncode(e.id)
+      } catch {
+        // keep raw hex if encoding fails
+      }
+      return {
+        id: e.id,
+        pubkey: e.pubkey,
+        authorName: `${e.pubkey.slice(0, 8)}…${e.pubkey.slice(-4)}`,
+        authorAvatar: undefined,
+        title: nostrService.extractTitle(e),
+        description: e.content,
+        mediaUrl: videoUrl || imageUrl,
+        mediaType: videoUrl ? 'video' : imageUrl ? 'image' : undefined,
+        createdAt: e.created_at || 0,
+        noteId,
+      }
+    })
+  }
+
+  demos = [...demos].sort((a, b) => b.createdAt - a.createdAt)
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
+      <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-black">
+        <div className="mx-auto max-w-6xl px-6 py-10">
+          <p className="text-xs font-semibold uppercase tracking-widest text-purple-600 dark:text-purple-400">
+            Sovereign Engineering
+          </p>
+          <h1 className="mt-2 text-3xl font-bold text-zinc-900 sm:text-4xl dark:text-zinc-50">
+            Demo Gallery
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="mt-3 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
+            Live feed of demos from cohort participants. Posts are pulled
+            directly from Nostr — no uploads, no database. Tag your demo with
+            one of these on Nostr to appear here:
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {STATIC_HASHTAGS.map((t) => (
+              <span
+                key={t}
+                className="rounded-full bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700 dark:bg-purple-900/40 dark:text-purple-300"
+              >
+                #{t}
+              </span>
+            ))}
+            <span className="rounded-full bg-zinc-200 px-3 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+              #sec01 … #sec50
+            </span>
+          </div>
+          <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-500">
+            Showing {demos.length} demos from {ALLOWED_PARTICIPANTS.length}{' '}
+            approved participants · {ALL_HASHTAGS.length} hashtags watched ·{' '}
+            {source === 'fake' ? (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                FAKE DATA (?fake=1)
+              </span>
+            ) : (
+              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                LIVE NOSTR
+              </span>
+            )}
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-6 py-10">
+        {demos.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-zinc-700 dark:bg-zinc-900">
+            <p className="text-base font-medium text-zinc-700 dark:text-zinc-300">
+              No demos yet.
+            </p>
+            <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+              Post a kind:1 note from an approved npub with one of the
+              hashtags above and reload this page.
+            </p>
+            <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">
+              Want to see what the page looks like with sample data?{' '}
+              <a href="/?fake=1" className="text-purple-600 hover:underline dark:text-purple-400">
+                View fake data
+              </a>
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {demos.map((demo) => (
+              <DemoCard key={demo.id} demo={demo} />
+            ))}
+          </div>
+        )}
       </main>
     </div>
-  );
+  )
 }

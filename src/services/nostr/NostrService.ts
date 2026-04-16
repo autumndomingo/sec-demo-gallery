@@ -1,0 +1,159 @@
+import NDK from '@nostr-dev-kit/ndk'
+import type {
+  NDKCacheAdapter,
+  NDKEvent,
+  NDKEventId,
+  NDKFilter,
+  NDKRelay,
+  NDKSubscription,
+} from '@nostr-dev-kit/ndk'
+import { ALL_HASHTAGS } from '@/config/hashtags'
+import { ALLOWED_PUBKEYS } from '@/config/allowlist'
+
+class InMemoryCacheAdapter implements NDKCacheAdapter {
+  locking = false
+  ready = true
+  private cache = new Map<string, NDKEvent[]>()
+
+  query(_subscription: NDKSubscription): NDKEvent[] {
+    return []
+  }
+
+  async setEvent(
+    event: NDKEvent,
+    _filters: NDKFilter[],
+    _relay?: NDKRelay,
+  ): Promise<void> {
+    const key = event.id
+    if (!this.cache.has(key)) {
+      this.cache.set(key, [event])
+    }
+  }
+
+  async deleteEventIds(eventIds: NDKEventId[]): Promise<void> {
+    for (const eventId of eventIds) {
+      this.cache.delete(eventId)
+    }
+  }
+}
+
+const DEFAULT_RELAYS = [
+  'wss://relay.nostr.band',
+  'wss://relay.damus.io',
+  'wss://wot.dergigi.com',
+  'wss://wot.utxo.one',
+]
+
+export class NostrService {
+  private ndk: NDK | null = null
+
+  async initialize(): Promise<void> {
+    if (this.ndk) return
+
+    const isServer = typeof window === 'undefined'
+    const cacheAdapter = isServer ? new InMemoryCacheAdapter() : undefined
+
+    if (isServer) {
+      interface GlobalWithStorage extends Omit<typeof globalThis, 'localStorage'> {
+        localStorage?: Storage
+      }
+      const g = globalThis as GlobalWithStorage
+      const needsShim =
+        !g.localStorage || typeof g.localStorage.getItem !== 'function'
+      if (needsShim) {
+        const store = new Map<string, string>()
+        g.localStorage = {
+          getItem(key: string): string | null {
+            return store.has(key) ? store.get(key)! : null
+          },
+          setItem(key: string, value: string): void {
+            store.set(key, String(value))
+          },
+          removeItem(key: string): void {
+            store.delete(key)
+          },
+          clear(): void {
+            store.clear()
+          },
+          key(index: number): string | null {
+            return Array.from(store.keys())[index] ?? null
+          },
+          get length(): number {
+            return store.size
+          },
+        }
+      }
+    }
+
+    this.ndk = new NDK({
+      explicitRelayUrls: DEFAULT_RELAYS,
+      cacheAdapter,
+    })
+    await this.ndk.connect()
+  }
+
+  isReady(): boolean {
+    return this.ndk !== null
+  }
+
+  extractTitle(event: NDKEvent): string {
+    const titleTag = event.tags.find((tag) => tag[0] === 'title')
+    if (titleTag) return titleTag[1]
+    const firstLine = event.content.split('\n')[0].trim()
+    return firstLine.length > 140
+      ? `${firstLine.substring(0, 137)}...`
+      : firstLine || '(untitled demo)'
+  }
+
+  extractImage(event: NDKEvent): string | undefined {
+    const imageTag = event.tags.find((tag) => tag[0] === 'image')
+    if (imageTag) return imageTag[1]
+    const m = event.content.match(
+      /(https?:\/\/[^\s]+\.(?:jpg|jpeg|png|gif|webp))/i,
+    )
+    return m?.[0]
+  }
+
+  extractVideoUrl(event: NDKEvent): string | undefined {
+    const m = event.content.match(/(https?:\/\/[^\s]+\.(?:mp4|webm|mov))/i)
+    return m?.[0]
+  }
+
+  async getDemoEvents(
+    hashtags: string[] = ALL_HASHTAGS,
+    pubkeys: string[] = ALLOWED_PUBKEYS,
+  ): Promise<NDKEvent[]> {
+    await this.initialize()
+    if (!this.ndk) return []
+
+    const filter: NDKFilter = {
+      kinds: [1],
+      '#t': hashtags,
+      authors: pubkeys,
+      limit: 200,
+    }
+
+    console.log('[NostrService] Fetching with filter:', {
+      kinds: filter.kinds,
+      hashtagCount: hashtags.length,
+      authorCount: pubkeys.length,
+    })
+
+    try {
+      const events = await this.ndk.fetchEvents(filter)
+      const arr = Array.from(events)
+      console.log(`[NostrService] Got ${arr.length} events back from relays`)
+      arr.forEach((e) =>
+        console.log(
+          `  - ${e.id.slice(0, 12)}… by ${e.pubkey.slice(0, 12)}… "${e.content.split('\n')[0].slice(0, 60)}"`,
+        ),
+      )
+      return arr
+    } catch (err) {
+      console.error('[NostrService] Fetch failed:', err)
+      return []
+    }
+  }
+}
+
+export const nostrService = new NostrService()
