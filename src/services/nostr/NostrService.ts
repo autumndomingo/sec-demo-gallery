@@ -10,6 +10,10 @@ import type {
 import { HASHTAGS } from '@/config/hashtags'
 import { ALLOWED_PUBKEYS } from '@/config/allowlist'
 import { CURATOR_PUBKEYS, COHORT_D_TAGS } from '@/config/curators'
+import {
+  COHORT_START_TIMESTAMP,
+  COHORT_END_TIMESTAMP,
+} from '@/config/cohort'
 
 export interface CohortAllowlistResult {
   pubkeys: string[]
@@ -242,6 +246,8 @@ export class NostrService {
       kinds: [1],
       '#t': hashtags,
       authors,
+      since: COHORT_START_TIMESTAMP,
+      until: COHORT_END_TIMESTAMP,
       limit: 200,
     }
 
@@ -249,6 +255,8 @@ export class NostrService {
       kinds: filter.kinds,
       hashtagCount: hashtags.length,
       authorCount: authors.length,
+      since: new Date(COHORT_START_TIMESTAMP * 1000).toISOString(),
+      until: new Date(COHORT_END_TIMESTAMP * 1000).toISOString(),
     })
 
     try {

@@ -3,6 +3,7 @@ import { DemoCard } from '@/components/DemoCard'
 import { FAKE_DEMOS } from '@/lib/fakeData'
 import { HASHTAGS } from '@/config/hashtags'
 import { CURATORS } from '@/config/curators'
+import { COHORT_START_LABEL, COHORT_END_LABEL } from '@/config/cohort'
 import { nostrService } from '@/services/nostr/NostrService'
 import type { Demo } from '@/types'
 
@@ -77,9 +78,17 @@ export default async function Home({
             Demo Gallery
           </h1>
           <p className="mt-3 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
-            Live feed of demos from cohort participants. Posts are pulled
-            directly from Nostr — no uploads, no database. Tag your demo with
-            this hashtag on Nostr to appear here:
+            Live feed of demos from cohort participants posted between{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">
+              {COHORT_START_LABEL}
+            </strong>{' '}
+            and{' '}
+            <strong className="text-zinc-800 dark:text-zinc-200">
+              {COHORT_END_LABEL}
+            </strong>
+            . Posts are pulled directly from Nostr — no uploads, no database.
+            Tag your demo with this hashtag on Nostr during the window to
+            appear here:
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             {HASHTAGS.map((t) => (
