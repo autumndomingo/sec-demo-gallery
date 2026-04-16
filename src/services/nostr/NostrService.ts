@@ -7,9 +7,15 @@ import type {
   NDKRelay,
   NDKSubscription,
 } from '@nostr-dev-kit/ndk'
-import { ALL_HASHTAGS } from '@/config/hashtags'
+import { HASHTAGS } from '@/config/hashtags'
 import { ALLOWED_PUBKEYS } from '@/config/allowlist'
 import { CURATOR_PUBKEYS, COHORT_D_TAGS } from '@/config/curators'
+
+export interface CohortAllowlistResult {
+  pubkeys: string[]
+  source: 'nostr' | 'fallback'
+  cohortListCount: number
+}
 
 export interface NostrProfile {
   name?: string
@@ -159,9 +165,15 @@ export class NostrService {
     return results
   }
 
-  async getCohortAllowlist(): Promise<string[]> {
+  async getCohortAllowlist(): Promise<CohortAllowlistResult> {
+    const fallback: CohortAllowlistResult = {
+      pubkeys: ALLOWED_PUBKEYS,
+      source: 'fallback',
+      cohortListCount: 0,
+    }
+
     await this.initialize()
-    if (!this.ndk) return ALLOWED_PUBKEYS
+    if (!this.ndk) return fallback
 
     const filter: NDKFilter = {
       kinds: [30000],
@@ -179,9 +191,9 @@ export class NostrService {
 
       if (events.length === 0) {
         console.log(
-          '[NostrService] No cohort lists found — falling back to hardcoded ALLOWED_PUBKEYS',
+          `[NostrService] No cohort lists published yet — using hardcoded fallback (${ALLOWED_PUBKEYS.length} pubkeys)`,
         )
-        return ALLOWED_PUBKEYS
+        return fallback
       }
 
       const pubkeySet = new Set<string>()
@@ -194,28 +206,37 @@ export class NostrService {
         pTags.forEach((t) => pubkeySet.add(t[1]))
       })
 
-      const result = Array.from(pubkeySet)
+      const pubkeys = Array.from(pubkeySet)
       console.log(
-        `[NostrService] Cohort allowlist union: ${result.length} unique pubkeys from ${events.length} list(s)`,
+        `[NostrService] Cohort allowlist union: ${pubkeys.length} unique pubkeys from ${events.length} list(s)`,
       )
-      return result
+      return {
+        pubkeys,
+        source: 'nostr',
+        cohortListCount: events.length,
+      }
     } catch (err) {
       console.error(
-        '[NostrService] Cohort list fetch failed — using hardcoded allowlist:',
+        '[NostrService] Cohort list fetch failed — using hardcoded fallback:',
         err,
       )
-      return ALLOWED_PUBKEYS
+      return fallback
     }
   }
 
   async getDemoEvents(
-    hashtags: string[] = ALL_HASHTAGS,
-    pubkeys?: string[],
+    pubkeys: string[],
+    hashtags: string[] = HASHTAGS,
   ): Promise<NDKEvent[]> {
     await this.initialize()
     if (!this.ndk) return []
 
-    const authors = pubkeys ?? (await this.getCohortAllowlist())
+    if (pubkeys.length === 0) {
+      console.log('[NostrService] Allowlist is empty — skipping demo fetch')
+      return []
+    }
+
+    const authors = pubkeys
 
     const filter: NDKFilter = {
       kinds: [1],

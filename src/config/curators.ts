@@ -11,7 +11,7 @@ export const CURATORS: Curator[] = [
     pubkey: '6e468422dfb74a5738702a8823b9b28168abab8655faacb6853cd0ee15deee93',
   },
   {
-    label: 'curator-2',
+    label: 'yo',
     npub: 'npub16c9a45p5dr6l3jzmrvgdh9m7xy994tatxd6sm7kmxaygkq4lertsfnacfm',
     pubkey: 'd60bdad03468f5f8c85b1b10db977e310a5aafab33750dfadb37488b02bfc8d7',
   },

@@ -1,8 +1,7 @@
 import { nip19 } from 'nostr-tools'
 import { DemoCard } from '@/components/DemoCard'
 import { FAKE_DEMOS } from '@/lib/fakeData'
-import { ALL_HASHTAGS, STATIC_HASHTAGS } from '@/config/hashtags'
-import { ALLOWED_PARTICIPANTS } from '@/config/allowlist'
+import { HASHTAGS } from '@/config/hashtags'
 import { CURATORS } from '@/config/curators'
 import { nostrService } from '@/services/nostr/NostrService'
 import type { Demo } from '@/types'
@@ -18,14 +17,22 @@ export default async function Home({
   const useFake = fake === '1'
 
   let demos: Demo[]
-  let source: 'fake' | 'nostr'
+  let dataSource: 'fake' | 'nostr'
+  let allowlistSource: 'nostr' | 'fallback' = 'nostr'
+  let allowlistSize = 0
+  let cohortListCount = 0
 
   if (useFake) {
-    source = 'fake'
+    dataSource = 'fake'
     demos = FAKE_DEMOS
   } else {
-    source = 'nostr'
-    const events = await nostrService.getDemoEvents()
+    dataSource = 'nostr'
+    const allowlist = await nostrService.getCohortAllowlist()
+    allowlistSource = allowlist.source
+    allowlistSize = allowlist.pubkeys.length
+    cohortListCount = allowlist.cohortListCount
+
+    const events = await nostrService.getDemoEvents(allowlist.pubkeys)
     const uniquePubkeys = Array.from(new Set(events.map((e) => e.pubkey)))
     const profiles = await nostrService.getProfiles(uniquePubkeys)
 
@@ -33,9 +40,6 @@ export default async function Home({
       const videoUrl = nostrService.extractVideoUrl(e)
       const imageUrl = nostrService.extractImage(e)
       const profile = profiles.get(e.pubkey)
-      const allowlistEntry = ALLOWED_PARTICIPANTS.find(
-        (p) => p.pubkey === e.pubkey,
-      )
       let noteId = e.id
       try {
         noteId = nip19.noteEncode(e.id)
@@ -48,7 +52,6 @@ export default async function Home({
         authorName:
           profile?.displayName ||
           profile?.name ||
-          allowlistEntry?.displayName ||
           `${e.pubkey.slice(0, 8)}…${e.pubkey.slice(-4)}`,
         authorAvatar: profile?.picture || profile?.image,
         title: nostrService.extractTitle(e),
@@ -76,10 +79,10 @@ export default async function Home({
           <p className="mt-3 max-w-2xl text-sm text-zinc-600 dark:text-zinc-400">
             Live feed of demos from cohort participants. Posts are pulled
             directly from Nostr — no uploads, no database. Tag your demo with
-            one of these on Nostr to appear here:
+            this hashtag on Nostr to appear here:
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
-            {STATIC_HASHTAGS.map((t) => (
+            {HASHTAGS.map((t) => (
               <span
                 key={t}
                 className="rounded-full bg-purple-100 px-3 py-1 text-xs font-medium text-purple-700 dark:bg-purple-900/40 dark:text-purple-300"
@@ -87,13 +90,10 @@ export default async function Home({
                 #{t}
               </span>
             ))}
-            <span className="rounded-full bg-zinc-200 px-3 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-              #sec01 … #sec50
-            </span>
           </div>
           <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-500">
-            Showing {demos.length} demos · {ALL_HASHTAGS.length} hashtags watched ·{' '}
-            {source === 'fake' ? (
+            Showing {demos.length} demos · watching #{HASHTAGS[0]} ·{' '}
+            {dataSource === 'fake' ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                 FAKE DATA (?fake=1)
               </span>
@@ -131,6 +131,28 @@ export default async function Home({
         </div>
       </header>
 
+      {dataSource === 'nostr' && allowlistSource === 'fallback' && (
+        <div className="border-b border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/30">
+          <div className="mx-auto max-w-6xl px-6 py-3 text-xs text-amber-800 dark:text-amber-300">
+            <strong>Heads up:</strong> using the hardcoded cohort fallback
+            ({allowlistSize} participants). No curator has published a
+            kind:30000 list yet. The page will switch to the live list
+            automatically once one of the curators publishes it.
+          </div>
+        </div>
+      )}
+
+      {dataSource === 'nostr' && allowlistSource === 'nostr' && (
+        <div className="border-b border-emerald-200 bg-emerald-50 dark:border-emerald-900/50 dark:bg-emerald-950/30">
+          <div className="mx-auto max-w-6xl px-6 py-3 text-xs text-emerald-800 dark:text-emerald-300">
+            Allowlist sourced from {cohortListCount} curator-published
+            kind:30000 list{cohortListCount === 1 ? '' : 's'} ·{' '}
+            {allowlistSize} approved participant
+            {allowlistSize === 1 ? '' : 's'}.
+          </div>
+        </div>
+      )}
+
       <main className="mx-auto max-w-6xl px-6 py-10">
         {demos.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-zinc-700 dark:bg-zinc-900">
@@ -138,12 +160,15 @@ export default async function Home({
               No demos yet.
             </p>
             <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-              Post a kind:1 note from an approved npub with one of the
-              hashtags above and reload this page.
+              Post a kind:1 note from an approved npub with #{HASHTAGS[0]} and
+              reload this page.
             </p>
             <p className="mt-4 text-xs text-zinc-400 dark:text-zinc-500">
               Want to see what the page looks like with sample data?{' '}
-              <a href="/?fake=1" className="text-purple-600 hover:underline dark:text-purple-400">
+              <a
+                href="/?fake=1"
+                className="text-purple-600 hover:underline dark:text-purple-400"
+              >
                 View fake data
               </a>
             </p>
