@@ -28,14 +28,12 @@ export default async function Home({
     demos = FAKE_DEMOS
   } else {
     dataSource = 'nostr'
-    const allowlist = await nostrService.getCohortAllowlist()
-    allowlistSource = allowlist.source
-    allowlistSize = allowlist.pubkeys.length
-    cohortListCount = allowlist.cohortListCount
+    const pageData = await nostrService.fetchPageData()
+    allowlistSource = pageData.allowlistSource
+    allowlistSize = pageData.allowlistPubkeys.length
+    cohortListCount = pageData.cohortListCount
 
-    const events = await nostrService.getDemoEvents(allowlist.pubkeys)
-    const uniquePubkeys = Array.from(new Set(events.map((e) => e.pubkey)))
-    const profiles = await nostrService.getProfiles(uniquePubkeys)
+    const { demos: events, profiles } = pageData
 
     demos = events.map((e) => {
       const videoUrl = nostrService.extractVideoUrl(e)
