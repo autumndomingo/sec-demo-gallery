@@ -9,6 +9,7 @@ import type {
 } from '@nostr-dev-kit/ndk'
 import { ALL_HASHTAGS } from '@/config/hashtags'
 import { ALLOWED_PUBKEYS } from '@/config/allowlist'
+import { CURATOR_PUBKEYS, COHORT_D_TAGS } from '@/config/curators'
 
 export interface NostrProfile {
   name?: string
@@ -158,24 +159,75 @@ export class NostrService {
     return results
   }
 
+  async getCohortAllowlist(): Promise<string[]> {
+    await this.initialize()
+    if (!this.ndk) return ALLOWED_PUBKEYS
+
+    const filter: NDKFilter = {
+      kinds: [30000],
+      authors: CURATOR_PUBKEYS,
+      '#d': COHORT_D_TAGS,
+    }
+
+    console.log('[NostrService] Fetching cohort lists:', {
+      curatorCount: CURATOR_PUBKEYS.length,
+      dTagCount: COHORT_D_TAGS.length,
+    })
+
+    try {
+      const events = Array.from(await this.ndk.fetchEvents(filter))
+
+      if (events.length === 0) {
+        console.log(
+          '[NostrService] No cohort lists found — falling back to hardcoded ALLOWED_PUBKEYS',
+        )
+        return ALLOWED_PUBKEYS
+      }
+
+      const pubkeySet = new Set<string>()
+      events.forEach((e) => {
+        const dTag = e.tags.find((t) => t[0] === 'd')?.[1] ?? '?'
+        const pTags = e.tags.filter((t) => t[0] === 'p' && t[1])
+        console.log(
+          `  - "${dTag}" list by ${e.pubkey.slice(0, 8)}…: ${pTags.length} pubkeys`,
+        )
+        pTags.forEach((t) => pubkeySet.add(t[1]))
+      })
+
+      const result = Array.from(pubkeySet)
+      console.log(
+        `[NostrService] Cohort allowlist union: ${result.length} unique pubkeys from ${events.length} list(s)`,
+      )
+      return result
+    } catch (err) {
+      console.error(
+        '[NostrService] Cohort list fetch failed — using hardcoded allowlist:',
+        err,
+      )
+      return ALLOWED_PUBKEYS
+    }
+  }
+
   async getDemoEvents(
     hashtags: string[] = ALL_HASHTAGS,
-    pubkeys: string[] = ALLOWED_PUBKEYS,
+    pubkeys?: string[],
   ): Promise<NDKEvent[]> {
     await this.initialize()
     if (!this.ndk) return []
 
+    const authors = pubkeys ?? (await this.getCohortAllowlist())
+
     const filter: NDKFilter = {
       kinds: [1],
       '#t': hashtags,
-      authors: pubkeys,
+      authors,
       limit: 200,
     }
 
     console.log('[NostrService] Fetching with filter:', {
       kinds: filter.kinds,
       hashtagCount: hashtags.length,
-      authorCount: pubkeys.length,
+      authorCount: authors.length,
     })
 
     try {

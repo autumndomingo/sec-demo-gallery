@@ -3,6 +3,7 @@ import { DemoCard } from '@/components/DemoCard'
 import { FAKE_DEMOS } from '@/lib/fakeData'
 import { ALL_HASHTAGS, STATIC_HASHTAGS } from '@/config/hashtags'
 import { ALLOWED_PARTICIPANTS } from '@/config/allowlist'
+import { CURATORS } from '@/config/curators'
 import { nostrService } from '@/services/nostr/NostrService'
 import type { Demo } from '@/types'
 
@@ -91,8 +92,7 @@ export default async function Home({
             </span>
           </div>
           <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-500">
-            Showing {demos.length} demos from {ALLOWED_PARTICIPANTS.length}{' '}
-            approved participants · {ALL_HASHTAGS.length} hashtags watched ·{' '}
+            Showing {demos.length} demos · {ALL_HASHTAGS.length} hashtags watched ·{' '}
             {source === 'fake' ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
                 FAKE DATA (?fake=1)
@@ -102,6 +102,31 @@ export default async function Home({
                 LIVE NOSTR
               </span>
             )}
+          </p>
+          <p className="mt-2 text-xs text-zinc-400 dark:text-zinc-500">
+            Allowlist curated by{' '}
+            {CURATORS.map((c, i) => (
+              <span key={c.pubkey}>
+                {i > 0 && ' + '}
+                <a
+                  href={`https://njump.me/${c.npub}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-zinc-600 hover:underline dark:text-zinc-400"
+                >
+                  {c.label}
+                </a>
+              </span>
+            ))}
+            {' · '}
+            cohort lists: kind:30000 with d-tags{' '}
+            <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-800">
+              sec01
+            </code>
+            –
+            <code className="rounded bg-zinc-100 px-1 dark:bg-zinc-800">
+              sec50
+            </code>
           </p>
         </div>
       </header>
